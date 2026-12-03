@@ -1,0 +1,55 @@
+name: Sky backend checkpoint
+
+on:
+  push:
+    branches: [work/sky-resume-prep]
+    paths:
+      - 'sky-take-out/**'
+      - 'scripts/verify_checkout_mysql.sh'
+      - '.github/workflows/sky-backend-checkpoint.yml'
+  pull_request:
+    paths:
+      - 'sky-take-out/**'
+      - 'scripts/verify_checkout_mysql.sh'
+      - '.github/workflows/sky-backend-checkpoint.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mysql-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4.7
+        env:
+          MYSQL_ROOT_PASSWORD: disposable-ci-fixture-password
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: sky-take-out/**/pom.xml
+      - name: Ensure a MySQL client is installed
+        run: |
+          if ! command -v mysql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y default-mysql-client
+          fi
+      - name: Verify Flyway and checkout invariants
+        env:
+          SKY_VERIFY_DISPOSABLE: 'true'
+          SKY_VERIFY_ADMIN_USER: root
+          SKY_VERIFY_ADMIN_PASSWORD: disposable-ci-fixture-password
+          SKY_VERIFY_PORT: ${{ job.services.mysql.ports[3306] }}
+        run: bash scripts/verify_checkout_mysql.sh
