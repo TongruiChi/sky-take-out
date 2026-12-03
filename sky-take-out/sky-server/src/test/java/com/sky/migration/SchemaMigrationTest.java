@@ -41,12 +41,21 @@ class SchemaMigrationTest {
             oldDb.validate();
             assertEquals(originalCategories, count(l, "SELECT COUNT(*) FROM category"));
             assertEquals(1, count(l, "SELECT COUNT(*) FROM flyway_schema_history WHERE version='1' AND type='BASELINE' AND success=1"));
+            // Verify that upgrading the adopted database adds only the checkout slice.
+            var legacyV2 = Flyway.configure().dataSource(legacy, user, password)
+                    .target("2").baselineOnMigrate(false).cleanDisabled(true).load();
+            assertEquals(1, legacyV2.migrate().migrationsExecuted);
+            legacyV2.validate();
+            assertEquals(0, legacyV2.migrate().migrationsExecuted);
+            assertEquals(originalCategories, count(l, "SELECT COUNT(*) FROM category"));
+            assertEquals(3, count(l, "SELECT COUNT(*) FROM information_schema.tables"
+                    + " WHERE table_schema=DATABASE() AND LEFT(table_name, 9)='skytrade_'"));
         }
     }
 
     private static Flyway flyway(String url, String user, String password) {
         return Flyway.configure().dataSource(url, user, password)
-                .baselineVersion("1").baselineOnMigrate(false).cleanDisabled(true).load();
+                .target("1").baselineVersion("1").baselineOnMigrate(false).cleanDisabled(true).load();
     }
 
     private static String required(String name) {
